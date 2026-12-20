@@ -1,0 +1,73 @@
+title: LSASS Memory Access by Dangerous Granted Access Mask
+id: 8f2c1b64-3a7d-4c1e-9b52-6d0e4f7a1c93
+status: experimental
+description: |
+  Detects a process opening a handle to lsass.exe with an access mask that permits
+  reading or writing process memory, or duplicating an existing handle. The rule keys on
+  the access rights granted by the kernel rather than on the name of the calling binary,
+  so a renamed or freshly compiled credential dumper is caught by the same logic as a
+  known tool. Masks that allow write or thread creation are reported without any source
+  filtering because there is no routine administrative workflow that needs them on
+  lsass.exe. Read-only masks are reported unless the source is a signed security product
+  installed under its own program directory. Each branch repeats the target condition so
+  that a backend which renders the logic as a flat expression without parentheses still
+  evaluates every branch against lsass.exe.
+references:
+  - https://learn.microsoft.com/en-us/windows/win32/procthread/process-security-and-access-rights
+  - https://attack.mitre.org/techniques/T1003/001/
+  - https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon
+author: Aly ElHalawany
+date: 2026/12/20
+tags:
+  - attack.credential-access
+  - attack.t1003.001
+  - attack.t1003
+logsource:
+  category: process_access
+  product: windows
+detection:
+  selection_write_mask:
+    TargetImage|endswith: '\lsass.exe'
+    GrantedAccess:
+      - '0x1038'
+      - '0x1438'
+      - '0x143A'
+      - '0x1439'
+      - '0x1F0FFF'
+      - '0x1F1FFF'
+      - '0x1F2FFF'
+      - '0x1F3FFF'
+      - '0x1FFFFF'
+  selection_dump_module:
+    TargetImage|endswith: '\lsass.exe'
+    CallTrace|contains:
+      - 'dbgcore.dll'
+      - 'dbghelp.dll'
+  selection_read_mask:
+    TargetImage|endswith: '\lsass.exe'
+    GrantedAccess:
+      - '0x1010'
+      - '0x1410'
+      - '0x0810'
+      - '0x40'
+  filter_security_products:
+    SourceImage|startswith:
+      - 'C:\Program Files\Windows Defender\'
+      - 'C:\ProgramData\Microsoft\Windows Defender\Platform\'
+      - 'C:\Program Files\Microsoft Defender for Endpoint\'
+      - 'C:\Program Files\Windows Defender Advanced Threat Protection\'
+  condition: selection_write_mask or selection_dump_module or (selection_read_mask and not filter_security_products)
+fields:
+  - Computer
+  - SourceImage
+  - SourceProcessId
+  - TargetImage
+  - GrantedAccess
+  - CallTrace
+falsepositives:
+  - Endpoint protection and EDR sensors that inspect process memory, filtered only when installed under their own signed program directory
+  - Windows Error Reporting opening lsass.exe for a crash dump after an lsass fault
+  - Administrative use of Process Explorer, Process Hacker or procdump to take a memory dump for troubleshooting
+  - Backup, monitoring or application performance products that read process memory on a schedule
+  - Developers running a debugger or a .NET or Java diagnostic tool against a service that hosts lsass-adjacent components
+level: high

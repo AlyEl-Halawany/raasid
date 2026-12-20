@@ -1,0 +1,81 @@
+title: User Application Egress to Non-Standard Destination Port
+id: c41d7a92-6b0e-4f38-8d15-2a9e5c3b7f60
+status: experimental
+description: |
+  Detects an office suite, PDF reader or browser process initiating an outbound
+  connection to a destination port outside the small set those applications use for
+  normal operation. The rule is deliberately port and destination based rather than
+  domain based, because Sysmon network connection events carry no hostname; domain
+  enrichment is a pipeline step described in the companion document. Loopback, link
+  local and RFC1918 destinations are excluded so the rule only reports traffic that
+  leaves the host towards something that is not obviously internal.
+references:
+  - https://attack.mitre.org/techniques/T1071/001/
+  - https://attack.mitre.org/techniques/T1105/
+  - https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon
+author: Aly ElHalawany
+date: 2026/12/20
+tags:
+  - attack.command-and-control
+  - attack.exfiltration
+  - attack.t1071.001
+  - attack.t1105
+logsource:
+  category: network_connection
+  product: windows
+detection:
+  selection_image:
+    Image|endswith:
+      - '\WINWORD.EXE'
+      - '\EXCEL.EXE'
+      - '\POWERPNT.EXE'
+      - '\OUTLOOK.EXE'
+      - '\ONENOTE.EXE'
+      - '\MSPUB.EXE'
+      - '\VISIO.EXE'
+      - '\ACROBAT.EXE'
+      - '\ACRORD32.EXE'
+      - '\AcroRd32.exe'
+      - '\chrome.exe'
+      - '\msedge.exe'
+      - '\firefox.exe'
+      - '\brave.exe'
+      - '\opera.exe'
+      - '\vivaldi.exe'
+  selection_initiated:
+    Initiated: 'true'
+  filter_standard_ports:
+    DestinationPort:
+      - 80
+      - 443
+      - 8080
+      - 8443
+      - 53
+      - 3478
+      - 5349
+  filter_local_destinations:
+    DestinationIp|cidr:
+      - '10.0.0.0/8'
+      - '172.16.0.0/12'
+      - '192.168.0.0/16'
+      - '127.0.0.0/8'
+      - '169.254.0.0/16'
+      - '::1/128'
+      - 'fc00::/7'
+      - 'fe80::/10'
+  condition: selection_image and selection_initiated and not filter_standard_ports and not filter_local_destinations
+fields:
+  - Computer
+  - Image
+  - User
+  - DestinationIp
+  - DestinationPort
+  - DestinationHostname
+  - Protocol
+falsepositives:
+  - Enterprise proxy or TLS inspection appliances that listen on a non-standard port
+  - Browser WebRTC media and STUN/TURN traffic to relay ports outside 3478 and 5349
+  - Office and Adobe updaters or telemetry endpoints configured to a non-standard port by a local proxy policy
+  - Printing, scanning or document management software invoked from a browser or reader process
+  - Internal web applications published on high ports that the CIDR filter cannot cover because they resolve to a public address
+level: medium

@@ -1,0 +1,114 @@
+title: Living off the Land Binary Retrieving or Decoding Remote Content
+id: 2e9b6f13-8c47-4a05-b6d2-71f3c9e0a84d
+status: experimental
+description: |
+  Detects a signed Microsoft binary that is present on every Windows host being used as
+  a download, decode or execution proxy. The rule requires both a binary from the abuse
+  set and an argument pattern that indicates remote content or encoded content, so the
+  same binary invoked for its documented administrative purpose does not alert. Script
+  hosts are held to a stricter condition than the rest because they have legitimate
+  enterprise uses on logon scripts. Each branch is self contained so the logic renders
+  correctly on backends that flatten nested expressions.
+references:
+  - https://lolbas-project.github.io/
+  - https://attack.mitre.org/techniques/T1218/
+  - https://attack.mitre.org/techniques/T1105/
+author: Aly ElHalawany
+date: 2026/12/20
+tags:
+  - attack.defense-evasion
+  - attack.execution
+  - attack.t1218
+  - attack.t1105
+  - attack.t1140
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_fetch_remote:
+    Image|endswith:
+      - '\certutil.exe'
+      - '\mshta.exe'
+      - '\rundll32.exe'
+      - '\regsvr32.exe'
+      - '\installutil.exe'
+      - '\msbuild.exe'
+      - '\bitsadmin.exe'
+      - '\wmic.exe'
+      - '\msxsl.exe'
+      - '\forfiles.exe'
+      - '\cmstp.exe'
+      - '\presentationhost.exe'
+      - '\pcalua.exe'
+      - '\hh.exe'
+      - '\curl.exe'
+      - '\powershell.exe'
+      - '\pwsh.exe'
+    CommandLine|contains:
+      - 'http://'
+      - 'https://'
+      - 'ftp://'
+      - ' /i:http'
+      - 'javascript:'
+      - 'vbscript:'
+      - ' -urlcache'
+      - ' /transfer'
+      - ' -transfer'
+  selection_fetch_decode:
+    Image|endswith:
+      - '\certutil.exe'
+      - '\mshta.exe'
+      - '\rundll32.exe'
+      - '\regsvr32.exe'
+      - '\installutil.exe'
+      - '\msbuild.exe'
+      - '\bitsadmin.exe'
+      - '\wmic.exe'
+      - '\msxsl.exe'
+      - '\forfiles.exe'
+      - '\cmstp.exe'
+      - '\presentationhost.exe'
+      - '\pcalua.exe'
+      - '\hh.exe'
+      - '\curl.exe'
+      - '\powershell.exe'
+      - '\pwsh.exe'
+    CommandLine|contains:
+      - ' -decode'
+      - ' -decodehex'
+      - ' -encodedcommand'
+      - ' -enc '
+      - 'frombase64string'
+      - 'downloadstring'
+      - 'downloadfile'
+      - 'invoke-webrequest'
+      - 'net.webclient'
+  selection_script_host_remote:
+    Image|endswith:
+      - '\wscript.exe'
+      - '\cscript.exe'
+    CommandLine|contains:
+      - 'http://'
+      - 'https://'
+      - 'ftp://'
+  filter_management_scripts:
+    CommandLine|contains:
+      - '\ccmcache\'
+      - '\netlogon\'
+      - '\sysvol\'
+  condition: selection_fetch_remote or selection_fetch_decode or (selection_script_host_remote and not filter_management_scripts)
+fields:
+  - Computer
+  - Image
+  - CommandLine
+  - ParentImage
+  - ParentCommandLine
+  - User
+  - CurrentDirectory
+falsepositives:
+  - Software distribution through Configuration Manager or Intune, which stages and runs installers from a cache directory
+  - Logon and startup scripts delivered from SYSVOL or NETLOGON, which are filtered by path and should still be reviewed once
+  - Administrative certificate operations with certutil against an internal CA over HTTP
+  - Build servers running msbuild or installutil against a checked out repository
+  - Signed third party installers that use rundll32 or regsvr32 to register components from a temporary directory
+level: high
