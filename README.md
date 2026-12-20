@@ -101,3 +101,7 @@ legitimate credential, and a new administrative account created. It takes positi
 containment order, the next thirty minutes, revoke against monitor, and evidence handling, and
 says what would change each one. `incident-response/timeline.md` is the first thirty minutes as
 ticket rows, with the header fields, the open questions and a decision log.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
